@@ -15,7 +15,7 @@ final class HighlightOverlay {
             .store(in: &bag)
     }
 
-    /// `rect` is AX screen coords (top-left origin) for the word. No animation — called every
+    /// `rect` is AX screen coords (top-left origin) for the word. No animation - called every
     /// frame with an already-interpolated position.
     func place(axRect rect: CGRect) {
         let w = window ?? make(); window = w

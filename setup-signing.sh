@@ -5,7 +5,7 @@
 #
 #   bash setup-signing.sh
 #
-# You'll be asked to approve trusting a certificate for code signing (login password) — that
+# You'll be asked to approve trusting a certificate for code signing (login password) - that
 # is expected and stays entirely on your Mac. Then `bash build.sh` signs with it automatically.
 set -e
 ID="SpeakToMe Local Signing"
@@ -45,7 +45,7 @@ security add-trusted-cert -r trustRoot -p codeSign /tmp/stm.crt
 
 rm -f /tmp/stm.key /tmp/stm.crt /tmp/stm.p12 /tmp/stm_ssl.cnf
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "$ID"; then
-  echo "✅ Done. Rebuild (bash build.sh) and grant Accessibility once more — it sticks from now on."
+  echo "✅ Done. Rebuild (bash build.sh) and grant Accessibility once more - it sticks from now on."
 else
   echo "⚠️  Trust didn't apply. Keychain Access → 'speaktome-signing' keychain → the SpeakToMe cert"
   echo "    → Get Info → Trust → Code Signing: Always Trust, then rebuild."

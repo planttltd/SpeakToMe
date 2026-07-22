@@ -2,7 +2,7 @@ import SwiftUI
 import ServiceManagement
 import ApplicationServices
 
-// SpeakToMe — offline read-aloud. ⌥Esc reads the selection (press again to stop).
+// SpeakToMe - offline read-aloud. ⌥Esc reads the selection (press again to stop).
 // Menu-bar agent only (LSUIElement=1). The Kokoro daemon is spawned/killed by this app.
 
 @main
@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func start() {
         _ = transport                                      // start observing engine.isActive
         highlight = HighlightOverlay(engine: engine)
-        hotkey = Hotkey { [weak self] in self?.toggle() }  // ⌥Esc — armed now that we're trusted
+        hotkey = Hotkey { [weak self] in self?.toggle() }  // ⌥Esc - armed now that we're trusted
     }
 
     func applicationWillTerminate(_ n: Notification) {
@@ -101,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return r
     }
 
-    /// Interpolate the underline between the current word and the next by `frac` — but never
+    /// Interpolate the underline between the current word and the next by `frac` - but never
     /// across a line break (that's the weird stretch at line ends).
     private func glideUnderline(_ el: AXUIElement, _ i: Int, _ frac: Double) {
         guard let a = cachedRect(el, i) else { return }

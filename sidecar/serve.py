@@ -1,4 +1,4 @@
-"""SilicaTTS MLX sidecar.
+"""SpeakToMe voice daemon.
 
 Holds ONE Kokoro model warm in unified memory and returns raw float32 PCM for one
 sentence at a time (the Swift app drives sentence pacing). Local `127.0.0.1` only.
@@ -9,9 +9,9 @@ sentence at a time (the Swift app drives sentence pacing). Local `127.0.0.1` onl
   python serve.py --speed 0.9            # a touch slower for easier following
 
 Clean, level male voices (not theatrical): am_michael (default), am_fenrir, bm_george.
-Kokoro is 82M params — synthesis is a sub-second, low-power GPU blip; fans stay quiet.
+Kokoro is 82M params - synthesis is a sub-second, low-power GPU blip; fans stay quiet.
 
-"Accessibility permission" handling does NOT live here — Python never touches macOS
+"Accessibility permission" handling does NOT live here - Python never touches macOS
 Accessibility. That's the Swift TextCapture layer. This process only traps model-load and
 synthesis failures, which is what can actually go wrong on this side.
 """
@@ -65,7 +65,7 @@ async def speak(req: Request):
         return JSONResponse({"error": "empty text"}, status_code=400)
     try:
         audio = synth(text)     # one sentence is fast; synthesize fully, then stream out
-    except Exception:  # noqa: BLE001 — surface, don't kill the daemon
+    except Exception:  # noqa: BLE001 - surface, don't kill the daemon
         traceback.print_exc()
         return JSONResponse({"error": "synthesis failed"}, status_code=500)
 
@@ -89,12 +89,12 @@ if __name__ == "__main__":
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--warmup", action="store_true",
-                    help="load the model (downloading it if needed) then exit — used by first-run setup")
+                    help="load the model (downloading it if needed) then exit - used by first-run setup")
     args = ap.parse_args()
     CFG.update(model=args.model, voice=args.voice, speed=args.speed, lang_code="en")
 
     try:
-        print(f"[silica] loading {args.model} …", file=sys.stderr)
+        print(f"[speaktome] loading {args.model} …", file=sys.stderr)
         MODEL = load_model(model_path=args.model)
         warm = list(MODEL.generate(text="Ready.", voice=args.voice, speed=args.speed,
                                    lang_code="en", temperature=0.7, verbose=False))
@@ -102,12 +102,12 @@ if __name__ == "__main__":
             SAMPLE_RATE = int(getattr(warm[0], "sample_rate", 24_000))
             if SAMPLE_RATE != 24_000:
                 print(f"[warn] model sample rate is {SAMPLE_RATE} Hz but the Swift app "
-                      f"assumes 24000 — set `sampleRate:` in SpeechEngine.swift to "
+                      f"assumes 24000 - set `sampleRate:` in SpeechEngine.swift to "
                       f"{SAMPLE_RATE}.", file=sys.stderr)
-        print("[silica] ready", file=sys.stderr)
+        print("[speaktome] ready", file=sys.stderr)
     except Exception:  # noqa: BLE001
         traceback.print_exc()
-        print("[fatal] model failed to load — check --model / --voice", file=sys.stderr)
+        print("[fatal] model failed to load - check --model / --voice", file=sys.stderr)
         sys.exit(1)
 
     if args.warmup:            # first-run setup just needed the model pulled + verified

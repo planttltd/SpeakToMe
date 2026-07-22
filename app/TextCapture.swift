@@ -8,7 +8,7 @@ struct CapturedSelection {
     let baseUTF16: Int?         // selection start offset; nil if the app doesn't expose ranges
 }
 
-/// Reads the highlighted text (and its range) straight through Accessibility — no clipboard.
+/// Reads the highlighted text (and its range) straight through Accessibility - no clipboard.
 final class TextCapture {
 
     @discardableResult

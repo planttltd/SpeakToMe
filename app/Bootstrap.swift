@@ -1,7 +1,7 @@
 import Foundation
 
 /// First-run setup: builds a self-contained Python env in Application Support using the
-/// bundled `uv` (which installs its own Python 3.12 — the user needs nothing preinstalled),
+/// bundled `uv` (which installs its own Python 3.12 - the user needs nothing preinstalled),
 /// installs the sidecar deps, and pre-downloads the voice model. Streams progress to the UI.
 @MainActor
 final class Bootstrap: ObservableObject {

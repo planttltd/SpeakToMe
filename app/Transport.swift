@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import Combine
 
-/// Floating transport pill — appears next to the cursor, non-activating so it never steals
+/// Floating transport pill - appears next to the cursor, non-activating so it never steals
 /// focus. Layout: animated waveform docked left, transport controls locked to the center,
 /// speed docked right behind a hairline. Shows/hides off `engine.isActive`.
 @MainActor
@@ -80,7 +80,7 @@ private struct TransportView: View {
     @State private var forwardAngle = 0.0
     private func fmt(_ r: Float) -> String { String(format: "%g×", r) }
 
-    // No SwiftUI background here — the glass comes from the NSGlassEffectView wrapper.
+    // No SwiftUI background here - the glass comes from the NSGlassEffectView wrapper.
     var body: some View {
         ZStack {
             if editingSpeed { speedSlider.transition(.blurReplace) }
@@ -150,7 +150,7 @@ private struct TransportView: View {
 }
 
 /// Transport button: soft circular hover highlight + a spring press (recreates Apple's
-/// Music/Podcasts control feel — `.buttonStyle(.glass)` renders heavy boxes, not this).
+/// Music/Podcasts control feel - `.buttonStyle(.glass)` renders heavy boxes, not this).
 private struct SoftButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { HoverLabel(configuration: configuration) }
 
@@ -159,7 +159,7 @@ private struct SoftButtonStyle: ButtonStyle {
         @State private var hover = false
         var body: some View {
             configuration.label
-                .frame(width: 30, height: 30)                          // hit area only — no background shape
+                .frame(width: 30, height: 30)                          // hit area only - no background shape
                 .opacity(configuration.isPressed ? 0.55 : 1)
                 .scaleEffect(configuration.isPressed ? 0.8 : (hover ? 1.18 : 1))
                 .animation(.spring(response: 0.3, dampingFraction: 0.55), value: configuration.isPressed)

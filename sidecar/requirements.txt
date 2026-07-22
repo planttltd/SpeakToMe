@@ -1,4 +1,4 @@
-# Use Python 3.11 or 3.12 — spacy/thinc/blis (pulled in by misaki[en]) have no stable
+# Use Python 3.11 or 3.12 - spacy/thinc/blis (pulled in by misaki[en]) have no stable
 # 3.13/3.14 wheels yet, and pip will try to source-build a dev spacy and fail.
 mlx
 mlx-audio

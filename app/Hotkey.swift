@@ -1,7 +1,7 @@
 import AppKit
 
 /// Global ⌥Esc listener via a CGEvent tap. Unlike an NSEvent monitor, a tap can *consume*
-/// the keystroke — so it both replaces macOS's own ⌥Esc "Speak selection" and fires our
+/// the keystroke - so it both replaces macOS's own ⌥Esc "Speak selection" and fires our
 /// toggle. Requires Accessibility (same grant used to read text).
 final class Hotkey {
     private var tap: CFMachPort?

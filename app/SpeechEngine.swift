@@ -60,7 +60,7 @@ final class SpeechEngine: ObservableObject {
         }
     }
 
-    /// Smooth the amplitude (EMA) — the waveform view staggers this across its bars.
+    /// Smooth the amplitude (EMA) - the waveform view staggers this across its bars.
     private func pushLevel(_ v: Float) {
         level = level * 0.6 + v * 0.4
     }
