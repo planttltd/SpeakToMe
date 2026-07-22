@@ -18,7 +18,7 @@ synthesis failures, which is what can actually go wrong on this side.
 import argparse, sys, traceback
 import numpy as np
 from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi.responses import Response, JSONResponse
 import uvicorn
 
 # In-memory synthesis path is load_model(...) -> model.generate(...) yielding segments with
@@ -64,17 +64,12 @@ async def speak(req: Request):
     if not text:
         return JSONResponse({"error": "empty text"}, status_code=400)
     try:
-        audio = synth(text)     # one sentence is fast; synthesize fully, then stream out
+        audio = synth(text)     # one sentence at a time; the app drives sentence pacing
     except Exception:  # noqa: BLE001 - surface, don't kill the daemon
         traceback.print_exc()
         return JSONResponse({"error": "synthesis failed"}, status_code=500)
 
-    def stream():
-        step = 2400             # 100 ms @ 24 kHz
-        for i in range(0, len(audio), step):
-            yield audio[i:i + step].tobytes()
-
-    return StreamingResponse(stream(), media_type="application/octet-stream")
+    return Response(content=audio.tobytes(), media_type="application/octet-stream")
 
 
 @app.get("/health")

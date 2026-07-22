@@ -19,6 +19,9 @@ final class SpeechEngine: ObservableObject {
     /// Continuous position: global word index + fraction (0…1) into that word.
     var onReadingPosition: (((word: Int, frac: Double)) -> Void)?
 
+    /// True once playback reached the end (pill lingering before auto-dismiss).
+    var isFinished: Bool { endScheduled }
+
     private let sr: Double = 24_000
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
@@ -166,6 +169,7 @@ final class SpeechEngine: ObservableObject {
         guard isActive, !samples.isEmpty else { return }
         let target = max(0, min(f, samples.count))
         playToken += 1
+        endScheduled = false                             // seeking back in cancels a pending end-dismiss
         player.stop()
         playedFrame = target; scheduledFrame = target
         resyncClock()
@@ -187,12 +191,13 @@ final class SpeechEngine: ObservableObject {
 
     private func tick() {
         let est = min(samples.count, clockFrame + Int((CACurrentMediaTime() - clockTime) * sr * Double(rate)))
-        if synthesisDone && est >= samples.count {                    // reached the end → dismiss after a 3s buffer
+        if synthesisDone && est >= samples.count {                    // reached the end → dismiss after a short buffer
             if !endScheduled {
                 endScheduled = true
                 let g = gen
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                    guard let self, self.gen == g else { return }     // a new read cancels the pending dismiss
+                    // A new read (gen) or a seek back into the audio (endScheduled) cancels this.
+                    guard let self, self.gen == g, self.endScheduled else { return }
                     self.stop()
                 }
             }

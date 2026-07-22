@@ -50,26 +50,16 @@ final class TransportOverlay {
         return p
     }
 
-    /// Wrap the content in real Liquid Glass (NSGlassEffectView, macOS 26+); fall back to a
-    /// vibrancy material on older systems.
+    /// Wrap the content in real Liquid Glass (the app targets macOS 26, where it exists).
     private func glassContainer(_ root: TransportView) -> NSView {
         let host = NSHostingView(rootView: root)
         host.autoresizingMask = [.width, .height]
-        if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = size.height / 2
-            glass.tintColor = NSColor.white.withAlphaComponent(0.12)   // lift it off pure-black on dark desktops
-            host.frame = glass.bounds
-            glass.contentView = host
-            return glass
-        } else {
-            let ve = NSVisualEffectView()
-            ve.material = .hudWindow; ve.state = .active; ve.blendingMode = .behindWindow
-            ve.wantsLayer = true; ve.layer?.cornerRadius = size.height / 2; ve.layer?.masksToBounds = true
-            host.frame = ve.bounds
-            ve.addSubview(host)
-            return ve
-        }
+        let glass = NSGlassEffectView()
+        glass.cornerRadius = size.height / 2
+        glass.tintColor = NSColor.white.withAlphaComponent(0.12)   // lift it off pure-black on dark desktops
+        host.frame = glass.bounds
+        glass.contentView = host
+        return glass
     }
 }
 
@@ -192,7 +182,9 @@ private struct Waveform: View {
         }
         .onAppear {
             timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
-                bars.insert(CGFloat(engine.level), at: 0); bars.removeLast()   // shift the ripple right
+                Task { @MainActor in
+                    bars.insert(CGFloat(engine.level), at: 0); bars.removeLast()   // shift the ripple right
+                }
             }
         }
         .onDisappear { timer?.invalidate(); timer = nil }

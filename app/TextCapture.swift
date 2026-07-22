@@ -11,12 +11,6 @@ struct CapturedSelection {
 /// Reads the highlighted text (and its range) straight through Accessibility - no clipboard.
 final class TextCapture {
 
-    @discardableResult
-    func ensureAccessibilityPermission() -> Bool {
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-        return AXIsProcessTrustedWithOptions(opts as CFDictionary)
-    }
-
     /// Selection via AX. Range comes along when the app supports it (native Cocoa apps);
     /// Electron/web apps give text but no range, so highlight is skipped there.
     func capture() -> CapturedSelection? {
@@ -52,23 +46,8 @@ final class TextCapture {
         return CapturedSelection(element: el, text: text, baseUTF16: base)
     }
 
-    /// Highlight one sentence in the source app by setting its selected range. Best-effort:
-    /// native text views follow along (and scroll); Electron/web silently ignore it.
-    func highlight(_ element: AXUIElement, location: Int, length: Int) {
-        var range = CFRange(location: location, length: length)
-        guard let value = AXValueCreate(.cfRange, &range) else { return }
-        AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value)
-    }
-
-    /// Rung 1 probe: will this element accept a programmatic selection change?
-    func isSelectionSettable(_ element: AXUIElement) -> Bool {
-        var settable = DarwinBoolean(false)
-        let err = AXUIElementIsAttributeSettable(element, kAXSelectedTextRangeAttribute as CFString, &settable)
-        return err == .success && settable.boolValue
-    }
-
-    /// Rung 2 probe: screen bounds (top-left origin) of a text range, when the app exposes
-    /// geometry even though selection is read-only. nil when unsupported.
+    /// Screen bounds (top-left origin) of a text range, when the app exposes geometry.
+    /// nil when unsupported (Safari pages, Electron) - the underline is skipped there.
     func bounds(_ element: AXUIElement, location: Int, length: Int) -> CGRect? {
         var range = CFRange(location: location, length: length)
         guard let rangeVal = AXValueCreate(.cfRange, &range) else { return nil }
@@ -95,7 +74,13 @@ final class TextCapture {
         sendCmdC()
         var waited = 0
         while pb.changeCount == before && waited < 400 { usleep(15_000); waited += 15 }   // wait for the copy to land
-        let text = pb.string(forType: .string)
+
+        // Only trust a FRESH copy. If nothing landed, pb still holds the user's old clipboard;
+        // reading that would narrate unrelated text. And a Finder "copy" is file URLs, not prose.
+        var text: String? = nil
+        if pb.changeCount != before, pb.availableType(from: [.fileURL]) == nil {
+            text = pb.string(forType: .string)
+        }
         NSLog("SpeakToMe clipboard: copied=\(pb.changeCount != before) len=\(text?.count ?? -1) waited=\(waited)ms")
 
         pb.clearContents()

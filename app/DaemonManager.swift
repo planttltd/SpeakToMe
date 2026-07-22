@@ -48,8 +48,16 @@ final class DaemonManager {
         var env = ProcessInfo.processInfo.environment
         env["HF_HOME"] = Bootstrap.shared.support.appendingPathComponent(".hf").path   // same model cache as setup
         p.environment = env
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
+        // Log to a file, not /dev/null - when synthesis breaks on someone's machine this
+        // is the only forensics there is.
+        let logDir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Logs", isDirectory: true)
+        let logURL = logDir.appendingPathComponent("SpeakToMe-daemon.log")
+        try? FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: logURL.path, contents: nil)   // truncate per spawn
+        let log = (try? FileHandle(forWritingTo: logURL)) ?? FileHandle.nullDevice
+        p.standardOutput = log
+        p.standardError = log
         do { try p.run(); proc = p } catch { NSLog("SpeakToMe: daemon spawn failed: \(error)") }
     }
 

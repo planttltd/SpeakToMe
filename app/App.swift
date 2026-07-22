@@ -58,10 +58,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DaemonManager.shared.terminate()
     }
 
-    /// ⌥Esc: reading → stop + hide; idle → read the selection.
+    /// ⌥Esc: reading → stop + hide; idle (or finished, pill lingering) → read the selection.
     func toggle() {
-        if engine.isActive { engine.stop(); return }
-        guard let sel = capture.capture(), !sel.text.isEmpty else { NSSound.beep(); return }
+        if engine.isActive && !engine.isFinished { engine.stop(); return }
+        guard let sel = capture.capture(), !sel.text.isEmpty else {
+            if engine.isActive { engine.stop() } else { NSSound.beep() }
+            return
+        }
         let (sentences, words) = Self.plan(sel.text, base: sel.baseUTF16 ?? 0)
         flatWords = words.flatMap { $0 }
         rectCache = [:]
@@ -69,26 +72,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.speak(sentences, words: words)
     }
 
-    /// Follow-along highlight, best rung the source app supports:
-    ///   1. words have screen bounds → continuous gliding underline (best)
-    ///   2. selection is settable → set it per word (native in-place highlight)
-    ///   3. neither → read without follow-along
+    /// Follow-along underline when the source app exposes text geometry over AX; otherwise
+    /// read without it. (Deliberately no selection-mutating fallback: rewriting the user's
+    /// selection word-by-word during a read destroys their state in the source document.)
     private func configureFollowAlong(_ sel: CapturedSelection) {
-        guard let el = sel.element else { engine.onReadingPosition = nil; return }
-        let hasBounds = flatWords.first.flatMap { capture.bounds(el, location: $0.loc, length: $0.len) } != nil
-        if hasBounds {
-            engine.onReadingPosition = { [weak self] pos in self?.glideUnderline(el, pos.word, pos.frac) }
-        } else if capture.isSelectionSettable(el) {
-            var last = -1
-            engine.onReadingPosition = { [weak self] pos in
-                guard let self, pos.word != last, pos.word < self.flatWords.count else { return }
-                last = pos.word
-                let w = self.flatWords[pos.word]
-                self.capture.highlight(el, location: w.loc, length: w.len)
-            }
-        } else {
+        guard let el = sel.element,
+              let first = flatWords.first,
+              capture.bounds(el, location: first.loc, length: first.len) != nil else {
             engine.onReadingPosition = nil
+            return
         }
+        engine.onReadingPosition = { [weak self] pos in self?.glideUnderline(el, pos.word, pos.frac) }
     }
 
     /// AX word rect, cached per read (cheap: one AX call per word, not per frame).

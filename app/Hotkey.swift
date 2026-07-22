@@ -15,7 +15,8 @@ final class Hotkey {
         self.onTrigger = onTrigger
         let mask: CGEventMask =
             (1 << CGEventType.keyDown.rawValue) |
-            (1 << CGEventType.tapDisabledByTimeout.rawValue)
+            (1 << CGEventType.tapDisabledByTimeout.rawValue) |
+            (1 << CGEventType.tapDisabledByUserInput.rawValue)
         let ctx = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
@@ -35,14 +36,18 @@ final class Hotkey {
     }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .tapDisabledByTimeout {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }   // macOS disables slow taps; revive it
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }   // macOS disables taps; revive
             return Unmanaged.passUnretained(event)
         }
         if type == .keyDown,
            event.getIntegerValueField(.keyboardEventKeycode) == escKeyCode,
            event.flags.intersection(relevant) == .maskAlternate {
-            DispatchQueue.main.async { self.onTrigger() }
+            // Swallow autorepeat (held key) without re-triggering, or holding ⌥Esc
+            // machine-guns start/stop toggles.
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                DispatchQueue.main.async { self.onTrigger() }
+            }
             return nil                                                 // swallow → no system TTS
         }
         return Unmanaged.passUnretained(event)
