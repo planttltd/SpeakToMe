@@ -1,0 +1,13 @@
+# build output
+build/
+
+# python
+sidecar/.venv/
+**/__pycache__/
+*.pyc
+
+# generated icon layer (rebuilt by build.sh)
+AppIcon.icon/Assets/
+
+# macOS
+.DS_Store

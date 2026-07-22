@@ -1,0 +1,62 @@
+import Foundation
+
+/// Owns the Kokoro voice daemon: spawns it on first use (as a child of this app, not a
+/// Terminal), and kills it after a few minutes idle so sitting in the background costs
+/// nothing but RAM we've already released. Paths are injected at build time (Info.plist).
+@MainActor
+final class DaemonManager {
+    static let shared = DaemonManager()
+    private let port = 8765
+    private var proc: Process?
+    private var idleTimer: Timer?
+
+    /// Ensure the daemon is up and answering. Spawns + waits if needed. Returns false on failure.
+    func ensureReady() async -> Bool {
+        idleTimer?.invalidate(); idleTimer = nil
+        if await health() { return true }
+        spawn()
+        for _ in 0..<120 {                              // up to ~30s for cold model load
+            if await health() { return true }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return false
+    }
+
+    /// Kill the daemon after `seconds` of no activity (cancelled if used again first).
+    func scheduleIdleShutdown(after seconds: TimeInterval = 180) {
+        idleTimer?.invalidate()
+        idleTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.terminate() }
+        }
+    }
+
+    func terminate() {
+        idleTimer?.invalidate(); idleTimer = nil
+        proc?.terminate(); proc = nil
+    }
+
+    private func spawn() {
+        if let p = proc, p.isRunning { return }
+        let py = Bootstrap.shared.venvPython
+        let serve = Bootstrap.shared.servePath
+        guard FileManager.default.isExecutableFile(atPath: py.path) else {
+            NSLog("SpeakToMe: python env not ready"); return
+        }
+        let p = Process()
+        p.executableURL = py
+        p.arguments = [serve.path]
+        var env = ProcessInfo.processInfo.environment
+        env["HF_HOME"] = Bootstrap.shared.support.appendingPathComponent(".hf").path   // same model cache as setup
+        p.environment = env
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run(); proc = p } catch { NSLog("SpeakToMe: daemon spawn failed: \(error)") }
+    }
+
+    private func health() async -> Bool {
+        var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/health")!)
+        req.timeoutInterval = 1
+        guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
+        return (resp as? HTTPURLResponse)?.statusCode == 200
+    }
+}

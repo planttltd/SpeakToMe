@@ -1,0 +1,31 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "display-p3:0.20,0.20,0.22,1.0",
+      "display-p3:0.02,0.02,0.03,1.0"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "speaker.png",
+          "name": "speaker",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.45
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
