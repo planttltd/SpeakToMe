@@ -32,17 +32,19 @@ macOS citizen with a Liquid Glass UI, menu-bar only, one keystroke.
   TextEdit, Pages). Apps that don't, like Safari pages and Electron apps, still read
   fine, just without the underline.
 - **A clean, level voice.** The default `am_michael` is warm and trustworthy, with
-  zero TikTok energy. Two more male voices are a flag away.
-- **Nothing running hot.** The voice engine spawns on first use and shuts down after
-  a few idle minutes. Parked in your menu bar, the app costs a key listener and
-  nothing else. Synthesis is sentence-paced, so the GPU works in short quiet bursts
-  instead of one fan-spinning slab.
+  zero TikTok energy. Twenty-one more, American and British, are one click away in
+  Preferences - picking one reads you a sample.
+- **Nothing running hot.** The voice engine spawns on first use and unloads when you
+  stop using it, on your schedule: anything from 10 seconds to never. Parked in your
+  menu bar, the app costs a key listener and nothing else. Synthesis is
+  sentence-paced, so the GPU works in short quiet bursts instead of one fan-spinning
+  slab.
 
 ## Requirements
 
 - Apple Silicon Mac on **macOS 26** (the UI is built on Liquid Glass APIs)
 - Xcode, for `swiftc` and the icon compiler, free from the App Store
-- About 2 GB of disk for the voice engine and model, installed on first launch
+- About 1.5 GB of disk for the voice engine and model, installed on first launch
 
 ## Install
 
@@ -98,25 +100,25 @@ count. Kokoro doesn't emit word timestamps, and this turns out to be plenty.
 
 ## Voices
 
-| Voice | Character |
-|-------|-----------|
-| `am_michael` | American male, warm and level. The default. |
-| `am_fenrir` | American male, deeper. |
-| `bm_george` | British male. |
+Open **Preferences** from the menu bar and pick one - it reads a sample as you go.
+Twenty-two of Kokoro's English voices are listed, American and British, male and
+female. `am_michael` is the default: warm, level, no theatrics. `am_fenrir` is
+deeper, `bm_george` has the most gravitas.
 
-Change the default in [`sidecar/serve.py`](sidecar/serve.py), or try one out against
-the running engine:
+Voice packs are ~500 KB each and download the first time you choose one, then stay
+cached. Everything after that is offline.
 
-```bash
-~/Library/Application\ Support/SpeakToMe/.venv/bin/python \
-  /Applications/SpeakToMe.app/Contents/Resources/serve.py --voice bm_george --speed 0.9
-```
+Preferences also holds **Launch at login** and how long the voice stays loaded
+between reads. Loaded, a read starts instantly; unloaded, the next one spends about
+a second and a half warming up and gives ~600 MB back in the meantime. Idle, the
+engine costs memory and no CPU at all - so the slider is a memory-for-latency dial,
+not a battery one.
 
 ## Repo map
 
 | Path | What |
 |------|------|
-| `app/` | Swift: menu bar, hotkey tap, AX capture, audio engine, transport, underline, onboarding |
+| `app/` | Swift: menu bar, preferences, hotkey tap, AX capture, audio engine, transport, underline, onboarding |
 | `sidecar/serve.py` | The voice daemon: sentence in, float32 PCM out |
 | `AppIcon.icon/` | Liquid Glass icon source, compiled by `actool` |
 | `build.sh` | Builds straight into `/Applications`, no Xcode project |

@@ -16,8 +16,9 @@ Accessibility. That's the Swift TextCapture layer. This process only traps model
 synthesis failures, which is what can actually go wrong on this side.
 """
 import argparse, sys, traceback
+import huggingface_hub
 import numpy as np
-from fastapi import FastAPI, Request
+from fastapi import Body, FastAPI
 from fastapi.responses import Response, JSONResponse
 import uvicorn
 
@@ -35,11 +36,11 @@ MODEL = None
 SAMPLE_RATE = 24_000            # Swift assumes 24 kHz; verified against the model at load
 
 
-def synth(text: str) -> np.ndarray:
+def synth(text: str, voice: str = None) -> np.ndarray:
     """One sentence -> float32 mono waveform. Concatenate segments, guard, normalize."""
     segments = MODEL.generate(
         text=text,
-        voice=CFG["voice"],
+        voice=voice or CFG["voice"],
         speed=CFG["speed"],
         lang_code=CFG["lang_code"],
         temperature=0.7,
@@ -55,19 +56,27 @@ def synth(text: str) -> np.ndarray:
 
 
 @app.post("/speak")
-async def speak(req: Request):
-    try:
-        body = await req.json()
-        text = (body.get("text") or "").strip()
-    except Exception:  # noqa: BLE001
-        return JSONResponse({"error": "bad json"}, status_code=400)
+def speak(body: dict = Body(...)):
+    # Sync on purpose: synth() blocks for 40-350ms of MLX work, so FastAPI runs it on a
+    # threadpool instead of wedging the event loop (which would stall /health past the
+    # app's 1s timeout mid-read and make it think the daemon died).
+    text = (body.get("text") or "").strip()
     if not text:
         return JSONResponse({"error": "empty text"}, status_code=400)
+    # Voice comes per-request so switching it in Preferences doesn't need a daemon restart;
+    # Kokoro loads the voice pack on demand and caches it.
+    voice = body.get("voice")
     try:
-        audio = synth(text)     # one sentence at a time; the app drives sentence pacing
+        audio = synth(text, voice)   # one sentence at a time; the app drives pacing
     except Exception:  # noqa: BLE001 - surface, don't kill the daemon
         traceback.print_exc()
-        return JSONResponse({"error": "synthesis failed"}, status_code=500)
+        if not voice or voice == CFG["voice"]:
+            return JSONResponse({"error": "synthesis failed"}, status_code=500)
+        try:
+            audio = synth(text)      # voice pack unreachable (offline?) - read it in the default
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+            return JSONResponse({"error": "synthesis failed"}, status_code=500)
 
     return Response(content=audio.tobytes(), media_type="application/octet-stream")
 
@@ -107,4 +116,11 @@ if __name__ == "__main__":
 
     if args.warmup:            # first-run setup just needed the model pulled + verified
         sys.exit(0)
+
+    # Startup resolved the model straight from cache with HF_HUB_OFFLINE=1 (saves a network
+    # round trip on every spawn). Voice packs are a different repo and are fetched per voice on
+    # first use, so re-open the network now the fast path is done: picking a new voice in
+    # Preferences is a one-time ~500KB download, and everything after that is offline again.
+    huggingface_hub.constants.HF_HUB_OFFLINE = False
+
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")

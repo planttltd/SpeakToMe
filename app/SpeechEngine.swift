@@ -131,7 +131,7 @@ final class SpeechEngine: ObservableObject {
             var req = URLRequest(url: URL(string: "http://127.0.0.1:8765/speak")!)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try JSONEncoder().encode(["text": sentence])
+            req.httpBody = try JSONEncoder().encode(["text": sentence, "voice": Prefs.voice])
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             let n = data.count - data.count % 4

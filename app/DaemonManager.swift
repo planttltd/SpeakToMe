@@ -15,16 +15,20 @@ final class DaemonManager {
         idleTimer?.invalidate(); idleTimer = nil
         if await health() { return true }
         spawn()
-        for _ in 0..<120 {                              // up to ~30s for cold model load
+        for _ in 0..<600 {                              // up to ~30s for cold model load
             if await health() { return true }
-            try? await Task.sleep(nanoseconds: 250_000_000)
+            try? await Task.sleep(nanoseconds: 50_000_000)   // fine-grained: a 250ms tick wasted ~125ms of the wait
         }
         return false
     }
 
-    /// Kill the daemon after `seconds` of no activity (cancelled if used again first).
-    func scheduleIdleShutdown(after seconds: TimeInterval = 180) {
-        idleTimer?.invalidate()
+    /// Unload the voice after the idle period set in Preferences (cancelled if used again first).
+    /// The trade is RAM for latency, not battery: loaded it costs ~600MB and no CPU (uvicorn parks
+    /// in kqueue, no timers), unloaded the next read pays ~1.5s to warm up again.
+    func scheduleIdleShutdown() {
+        idleTimer?.invalidate(); idleTimer = nil
+        let seconds = Prefs.idleSeconds
+        guard seconds.isFinite else { return }                 // "Keep on"
         idleTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.terminate() }
         }
@@ -47,6 +51,10 @@ final class DaemonManager {
         p.arguments = [serve.path]
         var env = ProcessInfo.processInfo.environment
         env["HF_HOME"] = Bootstrap.shared.support.appendingPathComponent(".hf").path   // same model cache as setup
+        // The weights are already cached (Bootstrap runs --warmup), so skip HuggingFace's
+        // revision check: ~255ms of network per spawn, and on a captive portal it can stall
+        // the whole launch. An offline app shouldn't be phoning home anyway.
+        env["HF_HUB_OFFLINE"] = "1"
         p.environment = env
         // Log to a file, not /dev/null - when synthesis breaks on someone's machine this
         // is the only forensics there is.

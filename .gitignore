@@ -11,3 +11,6 @@ AppIcon.icon/Assets/
 
 # macOS
 .DS_Store
+
+# serena mcp workspace
+.serena/

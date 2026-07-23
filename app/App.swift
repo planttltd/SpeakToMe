@@ -1,5 +1,4 @@
 import SwiftUI
-import ServiceManagement
 import ApplicationServices
 
 // SpeakToMe - offline read-aloud. ⌥Esc reads the selection (press again to stop).
@@ -11,19 +10,33 @@ struct SpeakToMeApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            Button("Read Selection  ⌥⎋") { delegate.toggle() }
-            Divider()
-            Toggle("Launch at Login", isOn: Binding(
-                get: { SMAppService.mainApp.status == .enabled },
-                set: { on in
-                    do { try on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() }
-                    catch { NSLog("SpeakToMe login item: \(error.localizedDescription)") }
-                }))
-            Divider()
-            Button("Quit SpeakToMe") { NSApp.terminate(nil) }
+            MenuContent(delegate: delegate)
         } label: {
             Image(nsImage: AppDelegate.menuIcon())
         }
+        // A Window rather than a Settings scene: only Window takes .hiddenTitleBar, and the hero
+        // reads better running to the top edge with just the traffic lights floating on it.
+        Window("SpeakToMe", id: "prefs") { PreferencesView() }
+            .windowStyle(.hiddenTitleBar)
+            .windowResizability(.contentSize)
+            .defaultPosition(.center)
+    }
+}
+
+/// Its own view so it can reach `openWindow` from the environment.
+private struct MenuContent: View {
+    let delegate: AppDelegate
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Read Selection  ⌥⎋") { delegate.toggle() }
+        Divider()
+        Button("Preferences…") {
+            NSApp.activate(ignoringOtherApps: true)   // agent apps open windows behind everything otherwise
+            openWindow(id: "prefs")
+        }
+        Divider()
+        Button("Quit SpeakToMe") { NSApp.terminate(nil) }
     }
 }
 
@@ -36,10 +49,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotkey: Hotkey?
     private var onboarding: Onboarding?
 
+    private var capturing = false                        // guards the run-loop spin in TextCapture
     private var flatWords: [(loc: Int, len: Int)] = []   // all words, absolute UTF-16 ranges
     private var rectCache: [Int: CGRect] = [:]           // word index → AX screen rect (per read)
 
+    static private(set) var shared: AppDelegate?
+
     func applicationDidFinishLaunching(_ n: Notification) {
+        Self.shared = self
+        Prefs.registerDefaults()
         if Bootstrap.shared.isReady && AXIsProcessTrusted() {
             start()
         } else {
@@ -52,6 +70,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = transport                                      // start observing engine.isActive
         highlight = HighlightOverlay(engine: engine)
         hotkey = Hotkey { [weak self] in self?.toggle() }  // ⌥Esc - armed now that we're trusted
+        if Prefs.keepEngineWarm {                          // "Keep on": pay the ~1.5s load now, not on first read
+            Task { _ = await DaemonManager.shared.ensureReady() }
+        }
+    }
+
+    /// Sample the current voice from Preferences, through the normal read path.
+    func previewVoice() {
+        engine.speak(["This is how I sound."], words: [[(0, 20)]])
     }
 
     func applicationWillTerminate(_ n: Notification) {
@@ -61,8 +87,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// ⌥Esc: reading → stop + hide; idle (or finished, pill lingering) → read the selection.
     func toggle() {
         if engine.isActive && !engine.isFinished { engine.stop(); return }
-        guard let sel = capture.capture(), !sel.text.isEmpty else {
-            if engine.isActive { engine.stop() } else { NSSound.beep() }
+        guard !capturing else { return }   // capture spins the run loop; a fast second press must not re-enter
+        // Start the engine warming *while* we read the selection - on a cold read the clipboard
+        // round-trip (50-600ms) would otherwise be spent waiting, then spent again on the spawn.
+        Task { _ = await DaemonManager.shared.ensureReady() }
+        capturing = true
+        let captured = capture.capture()
+        capturing = false
+        guard let sel = captured, !sel.text.isEmpty else {
+            if engine.isActive { engine.stop() }
+            else { NSSound.beep(); DaemonManager.shared.scheduleIdleShutdown() }   // nothing read → re-arm the unload
             return
         }
         let (sentences, words) = Self.plan(sel.text, base: sel.baseUTF16 ?? 0)

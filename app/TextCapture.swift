@@ -11,17 +11,42 @@ struct CapturedSelection {
 /// Reads the highlighted text (and its range) straight through Accessibility - no clipboard.
 final class TextCapture {
 
+    /// The app that owns the selection. Frontmost is right for the hotkey; when our own menu is
+    /// up *we* are frontmost, so remember whoever we interrupted.
+    private var lastOther: NSRunningApplication?
+    private var observer: NSObjectProtocol?
+
+    init() {
+        observer = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+                guard let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      app.processIdentifier != NSRunningApplication.current.processIdentifier else { return }
+                self?.lastOther = app
+            }
+    }
+    deinit { if let observer { NSWorkspace.shared.notificationCenter.removeObserver(observer) } }
+
+    private var target: NSRunningApplication? {
+        let front = NSWorkspace.shared.frontmostApplication
+        if let front, front.processIdentifier != NSRunningApplication.current.processIdentifier { return front }
+        return lastOther
+    }
+
     /// Selection via AX. Range comes along when the app supports it (native Cocoa apps);
     /// Electron/web apps give text but no range, so highlight is skipped there.
     func capture() -> CapturedSelection? {
         guard AXIsProcessTrusted() else { return nil }
-        let system = AXUIElementCreateSystemWide()
+        let target = self.target
 
+        // Ask the owning app directly. The system-wide focused element is flakier (it returns
+        // kAXErrorCannotComplete against slow-to-answer apps, and points at *us* while our menu is open).
         var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(
-                system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+        guard let pid = target?.processIdentifier,
+              AXUIElementCopyAttributeValue(
+                AXUIElementCreateApplication(pid),
+                kAXFocusedUIElementAttribute as CFString, &focused) == .success,
               let element = focused else {
-            if let t = clipboardFallback() { return CapturedSelection(element: nil, text: t, baseUTF16: nil) }
+            if let t = clipboardFallback(target) { return CapturedSelection(element: nil, text: t, baseUTF16: nil) }
             return nil
         }
         let el = element as! AXUIElement
@@ -29,8 +54,10 @@ final class TextCapture {
         var textRef: CFTypeRef?
         let terr = AXUIElementCopyAttributeValue(el, kAXSelectedTextAttribute as CFString, &textRef)
         guard terr == .success, let text = textRef as? String, !text.isEmpty else {
+            // Expected for WebKit and Electron: Safari's AXWebArea answers kAXErrorNoValue even with
+            // the whole page selected, because WebKit exposes the selection as text markers instead.
             NSLog("SpeakToMe capture: AX selectedText unavailable (err \(terr.rawValue)) → clipboard")
-            if let t = clipboardFallback() { return CapturedSelection(element: nil, text: t, baseUTF16: nil) }
+            if let t = clipboardFallback(target) { return CapturedSelection(element: nil, text: t, baseUTF16: nil) }
             return nil
         }
         NSLog("SpeakToMe capture: AX selectedText len \(text.count)")
@@ -62,7 +89,13 @@ final class TextCapture {
 
     // MARK: - clipboard fallback (Electron/web), clipboard-preserving
 
-    private func clipboardFallback() -> String? {
+    private func clipboardFallback(_ target: NSRunningApplication?) -> String? {
+        // ⌘C has to reach the app that owns the selection - if our menu took focus, hand it back.
+        if let target, !target.isActive {
+            target.activate()
+            spin(0.15)
+        }
+
         let pb = NSPasteboard.general
         let saved: [[NSPasteboard.PasteboardType: Data]] = pb.pasteboardItems?.map { item in
             var d: [NSPasteboard.PasteboardType: Data] = [:]
@@ -73,7 +106,7 @@ final class TextCapture {
         let before = pb.changeCount
         sendCmdC()
         var waited = 0
-        while pb.changeCount == before && waited < 400 { usleep(15_000); waited += 15 }   // wait for the copy to land
+        while pb.changeCount == before && waited < 600 { spin(0.015); waited += 15 }   // wait for the copy to land
 
         // Only trust a FRESH copy. If nothing landed, pb still holds the user's old clipboard;
         // reading that would narrate unrelated text. And a Finder "copy" is file URLs, not prose.
@@ -91,6 +124,14 @@ final class TextCapture {
         }
         if !restored.isEmpty { pb.writeObjects(restored) }
         return (text?.isEmpty == false) ? text : nil
+    }
+
+    /// Wait *without* blocking the main run loop. Our own CGEvent tap (Hotkey) is serviced there,
+    /// and an active tap must return each event from its callback - so sleeping here stalls the very
+    /// ⌘C we just posted until macOS kills the tap ~1s later. That was the beep + late Edit▸Copy
+    /// flash in every app that has no AX selection (Safari pages, WhatsApp).
+    private func spin(_ seconds: TimeInterval) {
+        RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: seconds))
     }
 
     private func sendCmdC() {
