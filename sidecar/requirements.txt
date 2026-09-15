@@ -5,6 +5,9 @@
 mlx==0.32.2
 mlx-audio==0.5.4
 misaki[en]==0.9.4   # Kokoro's grapheme->phoneme engine (English); not pulled in automatically
+# misaki's spaCy model, as a wheel: `spacy download` needs pip or uv on PATH, and an app
+# launched from Finder has neither, so setup failed with "No package installer found".
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 fastapi==0.141.1
 uvicorn==0.53.0
 numpy==2.5.3

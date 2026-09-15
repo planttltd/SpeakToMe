@@ -47,7 +47,6 @@ final class Bootstrap: ObservableObject {
             // VIRTUAL_ENV targets the venv reliably; `--python <venv-symlink>` resolves out to the
             // base interpreter and uv then refuses ("no virtual environment found").
             try await sh(uv.path, ["pip", "install", "-r", requirements.path], extraEnv: ["VIRTUAL_ENV": venv])
-            try await sh(venvPython.path, ["-m", "spacy", "download", "en_core_web_sm"])
             // misaki[en] drags in torch via spacy-curated-transformers, but the transformer G2P
             // path is never used (trf=False). Dropping all three cuts ~1s off every daemon start
             // (spaCy stops importing torch while scanning entry points), 166MB of RSS and 500MB
