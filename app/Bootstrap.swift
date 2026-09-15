@@ -21,10 +21,16 @@ final class Bootstrap: ObservableObject {
     private var uv: URL { Bundle.main.url(forResource: "uv", withExtension: nil)! }
     private var requirements: URL { Bundle.main.url(forResource: "requirements", withExtension: "txt")! }
 
+    /// Bump when requirements.txt or the model changes. A new key makes existing installs see
+    /// onboarding once and re-run setup (venv reused, deps upgraded in place); a silent background
+    /// upgrade would need its own progress UI.
+    private static let envVersion = 2
+    private var readyKey: String { "envReady-\(Self.envVersion)" }
+
     /// Ready = env built and marked complete on a prior run.
     var isReady: Bool {
         FileManager.default.isExecutableFile(atPath: venvPython.path)
-            && UserDefaults.standard.bool(forKey: "envReady")
+            && UserDefaults.standard.bool(forKey: readyKey)
     }
 
     func run() async {
@@ -52,7 +58,7 @@ final class Bootstrap: ObservableObject {
             phase = .model
             try await sh(venvPython.path, [servePath.path, "--warmup"])
 
-            UserDefaults.standard.set(true, forKey: "envReady")
+            UserDefaults.standard.set(true, forKey: readyKey)
             phase = .ready
         } catch {
             phase = .failed(error.localizedDescription)

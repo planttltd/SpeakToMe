@@ -1,8 +1,10 @@
 # Use Python 3.11 or 3.12 - spacy/thinc/blis (pulled in by misaki[en]) have no stable
 # 3.13/3.14 wheels yet, and pip will try to source-build a dev spacy and fail.
-mlx
-mlx-audio
-misaki[en]          # Kokoro's grapheme->phoneme engine (English); not pulled in automatically
-fastapi
-uvicorn
-numpy
+# Pinned so a rebuild can't pull a breaking release. After changing a pin, bump
+# Bootstrap.envVersion so existing installs re-run setup and actually get it.
+mlx==0.32.2
+mlx-audio==0.5.4
+misaki[en]==0.9.4   # Kokoro's grapheme->phoneme engine (English); not pulled in automatically
+fastapi==0.141.1
+uvicorn==0.53.0
+numpy==2.5.3

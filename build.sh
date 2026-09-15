@@ -29,11 +29,12 @@ actool "$ROOT/AppIcon.icon" --compile "$APP/Contents/Resources" --app-icon AppIc
 echo "== bundle sidecar + uv =="
 cp "$ROOT/sidecar/serve.py" "$APP/Contents/Resources/serve.py"
 cp "$ROOT/sidecar/requirements.txt" "$APP/Contents/Resources/requirements.txt"
-UVBIN="$ROOT/build/uv-bin"
+UV_VERSION="0.12.15"
+UVBIN="$ROOT/build/uv-$UV_VERSION"
 if [ ! -x "$UVBIN/uv" ]; then
   mkdir -p "$UVBIN"
-  echo "downloading uv…"
-  curl -fsSL https://github.com/astral-sh/uv/releases/latest/download/uv-aarch64-apple-darwin.tar.gz \
+  echo "downloading uv ${UV_VERSION}…"
+  curl -fsSL "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-aarch64-apple-darwin.tar.gz" \
     | tar xz -C "$UVBIN" --strip-components=1
 fi
 cp "$UVBIN/uv" "$APP/Contents/Resources/uv"
